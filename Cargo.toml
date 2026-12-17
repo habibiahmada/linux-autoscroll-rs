@@ -1,0 +1,18 @@
+[package]
+name = "autoscroll-rs"
+version = "0.1.0"
+edition = "2024"
+description = "Windows-like middle-click autoscroll for Linux/X11"
+license = "GPL-3.0-only"
+repository = "https://github.com/habibiahmada/linux-autoscroll-rs"
+
+[dependencies]
+rustix = { version = "1.1.6", features = ["event", "time"] }
+x11rb = { version = "0.14.0", features = ["shape", "xfixes", "xinput", "xtest"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
