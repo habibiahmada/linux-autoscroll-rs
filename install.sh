@@ -68,8 +68,7 @@ remap_after_login() {
     fi
     say "Remapping the middle button of your mice to button 10. This needs sudo to write"
     say "$XORG_CONF"
-    as_root mkdir -p "$(dirname "$XORG_CONF")" &&
-        as_root tee "$XORG_CONF" >/dev/null <<EOF ||
+    cat >"$tmp/xorg.conf" <<EOF
 $MARKER
 Section "InputClass"
     Identifier "mouse middle button to 10"
@@ -79,6 +78,7 @@ Section "InputClass"
     Option "ButtonMapping" "1 10 3 4 5 6 7 8 9"
 EndSection
 EOF
+    as_root install -D -m 644 "$tmp/xorg.conf" "$XORG_CONF" ||
         say "Could not write it. The remap will be lost at the next login: see https://github.com/$REPO#remap-the-middle-button"
 }
 
