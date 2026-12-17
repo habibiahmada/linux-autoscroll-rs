@@ -2,12 +2,17 @@
 
 use std::time::Duration;
 
-/// Speed: lower is faster.
-const DELAY: f64 = 5.0;
+/// Wheel steps per second right next to the click point.
+const MIN_SPEED: f64 = 2.0;
+/// Wheel steps per second added at 100 pixels from the click point.
+const SPEED: f64 = 20.0;
+/// How sharply speed grows with distance: 1 is a straight line, higher keeps it
+/// slow nearby and makes it faster far away.
+const ACCELERATION: f64 = 1.6;
+/// More wheel steps per second than this can pile up in slow applications.
+const MAX_SPEED: f64 = 200.0;
 /// Pixels above and below the click point where scrolling pauses.
 const DEAD_AREA: i32 = 2;
-/// Time between wheel steps when the pointer is close to the click point.
-const SLOWEST: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -27,12 +32,9 @@ pub fn motion(origin_y: i32, y: i32) -> (Direction, Duration) {
     } else {
         Direction::Down
     };
-    let past_dead_area = f64::from(distance - DEAD_AREA);
-    let interval = if past_dead_area <= DELAY * 2.0 {
-        SLOWEST
-    } else {
-        Duration::from_secs_f64(DELAY / past_dead_area)
-    };
+    let past_dead_area = f64::from((distance - DEAD_AREA).max(0));
+    let speed = MIN_SPEED + SPEED * (past_dead_area / 100.0).powf(ACCELERATION);
+    let interval = Duration::from_secs_f64(1.0 / speed.min(MAX_SPEED));
     (direction, interval)
 }
 
@@ -89,13 +91,23 @@ mod tests {
         assert_eq!(motion(100, 103).0, Direction::Down);
     }
 
+    /// Wheel steps per second at `distance` pixels below the click point.
+    fn speed(distance: i32) -> f64 {
+        1.0 / motion(0, distance).1.as_secs_f64()
+    }
+
     #[test]
-    fn slow_near_the_click_point_then_faster_with_distance() {
-        assert_eq!(motion(100, 112).1, SLOWEST);
-        // 13 px away: 5 / (13 - 2) s.
-        assert_eq!(motion(100, 113).1, Duration::from_secs_f64(5.0 / 11.0));
-        assert_eq!(motion(600, 98).1, Duration::from_millis(10));
-        assert_eq!(motion(98, 600).1, Duration::from_millis(10));
+    fn slow_near_the_click_point_and_much_faster_far_away() {
+        assert!(speed(10) < 3.0);
+        assert!((speed(102) - 22.0).abs() < 0.1);
+        // More than twice as fast at twice the distance.
+        assert!(speed(202) > 2.5 * speed(102));
+        assert!((speed(1000) - MAX_SPEED).abs() < 0.1);
+    }
+
+    #[test]
+    fn same_speed_up_and_down() {
+        assert_eq!(motion(500, 300).1, motion(500, 700).1);
     }
 
     #[test]

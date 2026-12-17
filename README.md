@@ -61,7 +61,9 @@ The settings are constants in the source. Change them and install again:
 
 | Constant | File | Meaning |
 | --- | --- | --- |
-| `DELAY` | `src/scroll.rs` | Speed, lower is faster |
+| `SPEED` | `src/scroll.rs` | Scroll speed, higher is faster |
+| `ACCELERATION` | `src/scroll.rs` | How sharply speed grows with distance |
+| `MIN_SPEED`, `MAX_SPEED` | `src/scroll.rs` | Slowest and fastest wheel steps per second |
 | `DEAD_AREA` | `src/scroll.rs` | Pixels around the click point where scrolling pauses |
 | `SIZE` | `src/arrow.rs` | Size of the arrow cursor in pixels |
 | `SCROLL_BUTTON` | `src/main.rs` | Button that starts and stops scrolling |
