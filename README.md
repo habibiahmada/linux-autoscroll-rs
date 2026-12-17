@@ -3,7 +3,7 @@
 Windows-like middle-click autoscroll for Linux on X11, as one small native program.
 
 Click the middle button, move the mouse up or down to scroll, and click again to stop.
-The further the pointer is from the click point, the faster it scrolls.
+A short movement scrolls slowly and a long one scrolls fast. Turning back scrolls the other way at once, starting slowly again, wherever the pointer is.
 
 - The real cursor turns into an arrow cursor that shows the scroll direction.
 - Scrolling goes to whatever is under the pointer, in any application.
@@ -62,9 +62,10 @@ The settings are constants in the source. Change them and install again:
 | Constant | File | Meaning |
 | --- | --- | --- |
 | `SPEED` | `src/scroll.rs` | Scroll speed, higher is faster |
-| `ACCELERATION` | `src/scroll.rs` | How sharply speed grows with distance |
+| `ACCELERATION` | `src/scroll.rs` | How sharply speed grows with the length of the movement |
 | `MIN_SPEED`, `MAX_SPEED` | `src/scroll.rs` | Slowest and fastest wheel steps per second |
-| `DEAD_AREA` | `src/scroll.rs` | Pixels around the click point where scrolling pauses |
+| `DEAD_AREA` | `src/scroll.rs` | Pixels to move after the click before scrolling starts |
+| `TURN_AREA` | `src/scroll.rs` | Pixels to move back before the direction turns around |
 | `SIZE` | `src/arrow.rs` | Size of the arrow cursor in pixels |
 | `SCROLL_BUTTON` | `src/main.rs` | Button that starts and stops scrolling |
 

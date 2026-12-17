@@ -22,7 +22,7 @@ use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
 use overlay::Overlay;
-use scroll::{Change, Direction, Mode, motion};
+use scroll::{Change, Direction, Mode, Movement};
 
 /// Button that enters and leaves scroll mode: the physical middle button,
 /// remapped so that applications never see a middle click.
@@ -42,10 +42,9 @@ struct Autoscroll<'a> {
     root: Window,
     overlay: Overlay,
     mode: Mode,
-    origin_y: i32,
-    direction: Direction,
-    interval: Duration,
-    last_step: Instant,
+    movement: Movement,
+    /// When the last wheel step was sent; `None` if the next one is due at once.
+    last_step: Option<Instant>,
 }
 
 impl<'a> Autoscroll<'a> {
@@ -59,10 +58,8 @@ impl<'a> Autoscroll<'a> {
             root: screen.root,
             overlay: Overlay::new(conn, screen)?,
             mode: Mode::default(),
-            origin_y: 0,
-            direction: Direction::Neutral,
-            interval: Duration::ZERO,
-            last_step: Instant::now(),
+            movement: Movement::new(0),
+            last_step: None,
         };
         autoscroll.listen(false)?;
         Ok(autoscroll)
@@ -141,39 +138,46 @@ impl<'a> Autoscroll<'a> {
 
     fn enter(&mut self) -> Result<()> {
         let pointer = self.conn.query_pointer(self.root)?.reply()?;
-        self.origin_y = i32::from(pointer.root_y);
-        (self.direction, self.interval) = motion(self.origin_y, self.origin_y);
-        self.last_step = Instant::now();
+        self.movement = Movement::new(i32::from(pointer.root_y));
         self.overlay
             .show(self.conn, pointer.root_x, pointer.root_y)?;
         self.listen(true)
     }
 
     fn exit(&mut self) -> Result<()> {
-        self.direction = Direction::Neutral;
+        self.movement = Movement::new(0);
         self.overlay.hide(self.conn)?;
         self.listen(false)
     }
 
     fn follow_pointer(&mut self) -> Result<()> {
         let pointer = self.conn.query_pointer(self.root)?.reply()?;
-        (self.direction, self.interval) = motion(self.origin_y, i32::from(pointer.root_y));
-        self.overlay
-            .update(self.conn, pointer.root_x, pointer.root_y, self.direction)?;
+        if self.movement.follow(i32::from(pointer.root_y)) {
+            // React at once instead of waiting for the old interval.
+            self.last_step = None;
+        }
+        self.overlay.update(
+            self.conn,
+            pointer.root_x,
+            pointer.root_y,
+            self.movement.direction(),
+        )?;
         Ok(())
     }
 
     /// Time left until the next wheel step, or `None` when not scrolling.
     fn until_next_step(&self) -> Option<Duration> {
-        (self.direction != Direction::Neutral)
-            .then(|| self.interval.saturating_sub(self.last_step.elapsed()))
+        (self.movement.direction() != Direction::Neutral).then(|| match self.last_step {
+            Some(step) => self.movement.interval().saturating_sub(step.elapsed()),
+            None => Duration::ZERO,
+        })
     }
 
     fn step_if_due(&mut self) -> Result<()> {
         if self.until_next_step() != Some(Duration::ZERO) {
             return Ok(());
         }
-        let wheel = if self.direction == Direction::Up {
+        let wheel = if self.movement.direction() == Direction::Up {
             WHEEL_UP
         } else {
             WHEEL_DOWN
@@ -182,7 +186,7 @@ impl<'a> Autoscroll<'a> {
             self.conn
                 .xtest_fake_input(kind, wheel, 0, self.root, 0, 0, 0)?;
         }
-        self.last_step = Instant::now();
+        self.last_step = Some(Instant::now());
         Ok(())
     }
 
