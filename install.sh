@@ -13,18 +13,21 @@ BASE_URL=${AUTOSCROLL_BASE_URL:-https://github.com/$REPO/releases/latest/downloa
 
 BIN=$HOME/.local/bin/autoscroll-rs
 AUTOSTART=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/autoscroll-rs.desktop
-XORG_CONF=/etc/X11/xorg.conf.d/40-mouse-middle-to-10.conf
+XORG_CONF=${AUTOSCROLL_XORG_CONF:-/etc/X11/xorg.conf.d/40-mouse-middle-to-10.conf}
 MARKER='# Added by the autoscroll-rs installer.'
+tmp=""
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
+cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
 
 check_system() {
     [ "$(uname -s)" = Linux ] || fail "this program only runs on Linux."
     [ "$(uname -m)" = x86_64 ] || fail "only x86_64 builds are available. Build from source instead: https://github.com/$REPO#build-from-source"
     has curl || fail "curl is required."
     has sha256sum || fail "sha256sum is required."
+    has tar || fail "tar is required."
     if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
         fail "this is a Wayland session. Log in to an X11 session first."
     fi
@@ -32,7 +35,10 @@ check_system() {
 
 install_binary() {
     tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
+    trap cleanup EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     say "Downloading the latest release..."
     curl -fsSL -o "$tmp/$ARCHIVE" "$BASE_URL/$ARCHIVE" || fail "download failed."
     curl -fsSL -o "$tmp/$ARCHIVE.sha256" "$BASE_URL/$ARCHIVE.sha256" || fail "download failed."
@@ -101,7 +107,10 @@ set_middle_button() {
         done
 }
 
-stop() { pkill -u "$(id -u)" -x autoscroll-rs || true; }
+stop() {
+    has pkill || return 0
+    pkill -u "$(id -u)" -x autoscroll-rs || true
+}
 
 start() {
     if [ -z "${DISPLAY:-}" ]; then
@@ -128,6 +137,7 @@ uninstall() {
 
 main() {
     remap=yes
+    [ $# -le 1 ] || fail "too many arguments."
     case ${1:-} in
     "") ;;
     --no-remap) remap=no ;;
